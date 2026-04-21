@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ghibli Pomodoro</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:100%; height:100%; overflow:hidden; background:#100820; }
+canvas { display:block; position:fixed; top:0; left:0; image-rendering:pixelated; }
+
+/* ── Minecraft UI ── */
+.ui {
+  position: fixed; inset:0;
+  display: flex; align-items:center; justify-content:center;
+  pointer-events:none;
+}
+.panel {
+  pointer-events:all;
+  background: #3d3d3d;
+  border: 4px solid #000;
+  outline: 4px solid #000;
+  box-shadow: inset 2px 2px 0 #6e6e6e, inset -2px -2px 0 #1a1a1a,
+              0 0 40px rgba(255,160,100,0.25), 0 0 80px rgba(255,100,150,0.1);
+  padding: 14px 16px 14px;
+  width: 310px;
+  font-family: 'Press Start 2P', monospace;
+  image-rendering: pixelated;
+}
+.panel-title {
+  text-align:center;
+  font-size: 9px;
+  color: #ffee88;
+  text-shadow: 2px 2px #7a6a00, 0 0 12px rgba(255,220,80,0.5);
+  letter-spacing: 0.1em;
+  margin-bottom: 10px;
+  border-bottom: 2px solid #555;
+  padding-bottom: 8px;
+}
+
+/* Mode tabs */
+.tabs { display:flex; gap:3px; margin-bottom:10px; }
+.tab {
+  flex:1;
+  background: #555;
+  border-top: 2px solid #8d8d8d; border-left: 2px solid #8d8d8d;
+  border-bottom: 2px solid #1a1a1a; border-right: 2px solid #1a1a1a;
+  color: #aaa; font-family: 'Press Start 2P', monospace;
+  font-size: 6px; padding: 5px 2px; cursor:pointer;
+  transition: background 0.1s; text-align:center;
+  line-height:1.4;
+}
+.tab:active { border-top:2px solid #1a1a1a; border-left:2px solid #1a1a1a; border-bottom:2px solid #8d8d8d; border-right:2px solid #8d8d8d; transform:translate(1px,1px); }
+.tab.on { background:#6b4; color:#fff; text-shadow:1px 1px #2a4a00; border-top:2px solid #8eff6e; border-left:2px solid #8eff6e; border-bottom:2px solid #1a3a00; border-right:2px solid #1a3a00; }
+
+/* Mini scene */
+#miniCanvas { display:block; margin:8px auto; border:3px solid #000; box-shadow:inset 1px 1px 0 #6e6e6e, inset -1px -1px 0 #1a1a1a; image-rendering:pixelated; }
+
+/* Timer display */
+.timer-row { text-align:center; margin:8px 0; }
+#timeDisplay {
+  font-size:28px; color:#fff;
+  text-shadow: 3px 3px #000, 0 0 20px rgba(255,200,100,0.6);
+  letter-spacing:0.05em;
+}
+#modeLabel { font-size:6px; color:#aaa; text-shadow:1px 1px #000; margin-top:4px; letter-spacing:0.15em; }
+
+/* Progress bar */
+.prog-wrap {
+  margin: 6px 0 10px;
+  border: 2px solid #000;
+  box-shadow: inset 1px 1px 0 #1a1a1a;
+  background:#222; height:10px;
+}
+#progBar { height:100%; width:0%; background:#6b4; box-shadow:inset 0 2px 0 rgba(255,255,255,0.25); transition:width 0.9s linear; }
+
+/* Buttons */
+.btns { display:flex; gap:4px; margin-bottom:8px; }
+.btn {
+  flex:1; padding:8px 4px;
+  border-top:2px solid #c8c8c8; border-left:2px solid #c8c8c8;
+  border-bottom:2px solid #3f3f3f; border-right:2px solid #3f3f3f;
+  background:#808080; color:#e0e0e0;
+  font-family:'Press Start 2P', monospace; font-size:6px;
+  cursor:pointer; text-shadow:1px 1px #000; text-align:center;
+  line-height:1.6;
+}
+.btn:hover { background:#909090; }
+.btn:active { border-top:2px solid #3f3f3f; border-left:2px solid #3f3f3f; border-bottom:2px solid #c8c8c8; border-right:2px solid #c8c8c8; transform:translate(1px,1px); }
+#btnPlay.go { background:#4a7a30; border-top:2px solid #8eff6e; border-left:2px solid #8eff6e; border-bottom:2px solid #1a3a00; border-right:2px solid #1a3a00; color:#fff; }
+#btnPlay.pause { background:#7a4a20; border-top:2px solid #ffaa6e; border-left:2px solid #ffaa6e; border-bottom:2px solid #3a1a00; border-right:2px solid #3a1a00; color:#fff; }
+
+/* Theme row */
+.theme-row { display:flex; align-items:center; gap:5px; margin-bottom:8px; }
+.theme-lbl { font-size:6px; color:#888; text-shadow:1px 1px #000; }
+.tsw { display:flex; gap:3px; }
+.tbtn {
+  padding:5px 7px;
+  border-top:2px solid #c8c8c8; border-left:2px solid #c8c8c8;
+  border-bottom:2px solid #3f3f3f; border-right:2px solid #3f3f3f;
+  background:#808080; color:#ccc;
+  font-family:'Press Start 2P', monospace; font-size:6px; cursor:pointer; text-shadow:1px 1px #000;
+}
+.tbtn.on { background:#4a6a9a; color:#fff; border-top:2px solid #9ad; border-left:2px solid #9ad; border-bottom:2px solid #123; border-right:2px solid #123; }
+
+/* Laps */
+.laps-box { border-top:2px solid #555; padding-top:8px; }
+.laps-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+.laps-hd span { font-size:6px; color:#aaa; text-shadow:1px 1px #000; }
+#dots { display:flex; gap:3px; flex-wrap:wrap; }
+.dot { width:8px; height:8px; background:#ffb700; border:1px solid #000; box-shadow:inset 1px 1px 0 #ffe87a; }
+#lapList { max-height:64px; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column; gap:2px; }
+.lr {
+  display:flex; justify-content:space-between;
+  font-size:5px; color:#ccc; background:#2a2a2a;
+  border-left:2px solid #555; padding:3px 5px;
+  text-shadow:1px 1px #000;
+}
+.ln { color:#ffb700; }
+.empty { font-size:5px; color:#666; text-align:center; padding:6px; font-style:normal; text-shadow:1px 1px #000; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="miniCanvas" width="278" height="100"></canvas>
+
+<div class="ui">
+<div class="panel">
+  <div class="panel-title">✿ GHIBLI POMODORO ✿</div>
+
+  <div class="tabs">
+    <button class="tab on" data-m="work">🍅<br>WORK<br>25:00</button>
+    <button class="tab" data-m="short">☕<br>SHORT<br>5:00</button>
+    <button class="tab" data-m="long">🌸<br>LONG<br>15:00</button>
+  </div>
+
+  <div class="timer-row">
+    <div id="timeDisplay">25:00</div>
+    <div id="modeLabel">FOCUS MODE</div>
+  </div>
+
+  <div class="prog-wrap"><div id="progBar"></div></div>
+
+  <div class="btns">
+    <button class="btn go" id="btnPlay">▶ START</button>
+    <button class="btn" id="btnReset">↺ RESET</button>
+    <button class="btn" id="btnLap">⚑ LAP</button>
+  </div>
+
+  <div class="theme-row">
+    <span class="theme-lbl">THEME:</span>
+    <div class="tsw">
+      <button class="tbtn on" data-t="candle">🕯</button>
+      <button class="tbtn" data-t="ice">🧊</button>
+    </div>
+  </div>
+
+  <div class="laps-box">
+    <div class="laps-hd">
+      <span>SESSIONS</span>
+      <div id="dots"></div>
+    </div>
+    <div id="lapList"><div class="empty">— no laps yet —</div></div>
+  </div>
+</div>
+</div>
+
+<script>
+// ═══ SCENE CANVAS ═══════════════════════════════════════════
+const bg  = document.getElementById('bg');
+const bx  = bg.getContext('2d');
+const mc  = document.getElementById('miniCanvas');
+const mx  = mc.getContext('2d');
+const P   = 4; // pixel block size
+
+let W, H;
+function resize() {
+  W = bg.width  = window.innerWidth;
+  H = bg.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Colours ────────────────────────────────────────────────
+const C = {
+  sky:  ['#100820','#1e0e38','#3a1455','#621e6a','#922a6a','#c04468','#d87060','#e8a878'],
+  moon: '#fff8e8', moonGlow: 'rgba(255,240,200,',
+  mtn:  ['#2a0e42','#1e0a30','#160820'],
+  bark: '#3a1e08', barkL: '#5a3214',
+  bl:   ['#ffb7c5','#ff8fa8','#ffd0dc','#ff6690','#ffa0b8','#ffe0ea','#ff4474','#fff0f4'],
+  grass:['#2a5a18','#3a7225','#4a8a30','#1e4412'],
+  path: ['#787878','#888','#686868','#606060','#989898'],
+  water:['#2a5888','#3a6898','#1e4070'],
+  torii:'#bb2020', toriiD:'#881818',
+  stone:'#5a5a5a', stoneL:'#888',
+  lantern:'#f0b840', lanternG:'#ffdd80',
+};
+
+// ── Pixel block helper ─────────────────────────────────────
+function blk(ctx, x, y, w, h, col) {
+  ctx.fillStyle = col;
+  ctx.fillRect(Math.round(x/P)*P, Math.round(y/P)*P,
+               Math.round(w/P)*P||P, Math.round(h/P)*P||P);
+}
+
+// ── Petal system ───────────────────────────────────────────
+const PETAL_COUNT = 340;
+const petals = [];
+function mkPetal(startY) {
+  const colors = C.bl;
+  return {
+    x: Math.random() * W,
+    y: startY ?? -P*2,
+    vx: (Math.random()-0.5)*1.5,
+    vy: 0.6 + Math.random()*1.8,
+    w: P * (Math.random()<0.4 ? 2 : 1),
+    h: P,
+    col: colors[Math.floor(Math.random()*colors.length)],
+    wobble: Math.random()*Math.PI*2,
+    ws: 0.025 + Math.random()*0.04,
+    alpha: 0.6 + Math.random()*0.4,
+    rot: Math.random()*Math.PI*2,
+    rs: (Math.random()-0.5)*0.08,
+  };
+}
+for(let i=0;i<PETAL_COUNT;i++) petals.push(mkPetal(Math.random()*H));
+
+// ── Fireflies ──────────────────────────────────────────────
+const flies = Array.from({length:18},()=>({
+  x: Math.random()*W, y: H*0.3 + Math.random()*H*0.5,
+  ox:0, oy:0, t: Math.random()*Math.PI*2,
+  ts: 0.008+Math.random()*0.012,
+  glow: Math.random()*Math.PI*2,
+  gs: 0.04+Math.random()*0.06,
+}));
+
+// ── Scene: background (drawn once to offscreen) ────────────
+let bgCache = null;
+function buildBgCache() {
+  const oc = document.createElement('canvas');
+  oc.width = W; oc.height = H;
+  const c = oc.getContext('2d');
+
+  // Sky bands
+  const bands = C.sky.length;
+  for(let i=0;i<bands;i++){
+    const y0 = (i/bands)*H, y1 = ((i+1)/bands)*H;
+    // Snap to P grid
+    const gy0 = Math.round(y0/P)*P;
+    const gy1 = Math.round(y1/P)*P;
+    for(let y=gy0; y<gy1; y+=P) blk(c, 0, y, W, P, C.sky[i]);
+  }
+
+  // Stars
+  const rng = (n=>()=>{ n=n*16807%2147483647; return(n-1)/2147483646; })(42);
+  for(let i=0;i<180;i++){
+    const sx = Math.floor(rng()*W/P)*P;
+    const sy = Math.floor(rng()*(H*0.55)/P)*P;
+    const bright = rng();
+    const a = 0.4+bright*0.6;
+    c.fillStyle = `rgba(255,255,${Math.floor(200+rng()*55)},${a})`;
+    c.fillRect(sx, sy, P, P);
+    if(bright>0.85){ c.fillStyle=`rgba(255,255,255,${a*0.5})`; c.fillRect(sx-P,sy,P,P); c.fillRect(sx+P,sy,P,P); c.fillRect(sx,sy-P,P,P); c.fillRect(sx,sy+P,P,P); }
+  }
+
+  // Moon
+  const MX=W*0.78, MY=H*0.14, MR=H*0.085;
+  // Moon glow rings
+  [[MR*3.5,'rgba(255,240,180,0.04)'],[MR*2.5,'rgba(255,240,180,0.07)'],[MR*1.6,'rgba(255,248,200,0.12)']].forEach(([r,col])=>{
+    c.fillStyle=col; c.beginPath(); c.arc(MX,MY,r,0,Math.PI*2); c.fill();
+  });
+  // Moon body (pixel art)
+  for(let py=MY-MR; py<=MY+MR; py+=P){
+    for(let px=MX-MR; px<=MX+MR; px+=P){
+      const dx=(px+P/2)-MX, dy=(py+P/2)-MY;
+      if(dx*dx+dy*dy<=MR*MR){
+        const shade = 0.88 + (dy/MR)*0.06;
+        const v=Math.floor(shade*248);
+        blk(c,px,py,P,P,`rgb(${v},${v-8},${v-20})`);
+      }
+    }
+  }
+  // Moon craters
+  [[MX-MR*0.25,MY+MR*0.2,MR*0.12],[MX+MR*0.3,MY-MR*0.15,MR*0.08],[MX-MR*0.1,MY-MR*0.35,MR*0.06]].forEach(([cx,cy,cr])=>{
+    for(let py=cy-cr;py<=cy+cr;py+=P) for(let px=cx-cr;px<=cx+cr;px+=P){
+      const dx=(px+P/2)-cx,dy=(py+P/2)-cy;
+      if(dx*dx+dy*dy<=cr*cr) blk(c,px,py,P,P,'rgba(200,190,170,0.35)');
+    }
+  });
+
+  // Mountains (3 layers)
+  const mtnProfiles = [
+    {h:0.48,col:C.mtn[0],jag:18}, {h:0.56,col:C.mtn[1],jag:24}, {h:0.62,col:C.mtn[2],jag:30}
+  ];
+  mtnProfiles.forEach(({h,col,jag})=>{
+    const baseY = H*h;
+    for(let px=0;px<W;px+=P){
+      const t=px/W;
+      const ht = baseY - Math.sin(t*Math.PI*jag*0.3)*H*0.06 - Math.cos(t*Math.PI*jag*0.7)*H*0.04
+                        - Math.sin(t*Math.PI*jag*1.1)*H*0.025;
+      for(let py=Math.round(ht/P)*P; py<H; py+=P) blk(c,px,py,P,P,col);
+    }
+  });
+
+  // Ground (grass bands + stone path)
+  const GY = H*0.72;
+  for(let px=0;px<W;px+=P){
+    for(let py=Math.round(GY/P)*P; py<H; py+=P){
+      const idx = (Math.floor(px/P)+Math.floor(py/P))%2;
+      blk(c,px,py,P,P, idx?C.grass[0]:C.grass[1]);
+    }
+  }
+  // Second grass level
+  for(let px=0;px<W;px+=P){
+    const gh2=H*0.78;
+    for(let py=Math.round(gh2/P)*P; py<H; py+=P){
+      const idx=(Math.floor(px/P)+Math.floor(py/P))%2;
+      blk(c,px,py,P,P,idx?C.grass[2]:C.grass[3]);
+    }
+  }
+  // Stone path (center)
+  const pathW=W*0.18, pathX=(W-pathW)/2;
+  for(let px=Math.round(pathX/P)*P; px<pathX+pathW; px+=P){
+    for(let py=Math.round(GY/P)*P; py<H; py+=P){
+      const idx=(Math.floor(px/P)+Math.floor(py/P))%3;
+      blk(c,px,py,P,P,C.path[idx]);
+    }
+  }
+  // Path border
+  for(let py=Math.round(GY/P)*P; py<H; py+=P){
+    blk(c,Math.round(pathX/P)*P,py,P,P,C.stone);
+    blk(c,Math.round((pathX+pathW)/P)*P,py,P,P,C.stone);
+  }
+
+  // Water/pond
+  const pondX=W*0.05, pondY=H*0.78, pondW=W*0.16, pondH=H*0.06;
+  for(let px=Math.round(pondX/P)*P;px<pondX+pondW;px+=P)
+    for(let py=Math.round(pondY/P)*P;py<pondY+pondH;py+=P){
+      const idx=(Math.floor(px/P)+Math.floor(py/P))%2;
+      blk(c,px,py,P,P,idx?C.water[0]:C.water[1]);
+    }
+  // Pond border
+  for(let px=Math.round(pondX/P)*P;px<pondX+pondW;px+=P){
+    blk(c,px,Math.round(pondY/P)*P,P,P,C.stone);
+    blk(c,px,Math.round((pondY+pondH)/P)*P,P,P,C.stone);
+  }
+
+  // Torii gate (center background)
+  const TX=W/2, TY=H*0.64, TH=H*0.16, TW=H*0.14;
+  const pillarW=P*3, beamH=P*2, topH=P*4, crossH=P*2;
+  // Left pillar
+  for(let py=Math.round((TY+TH*0.15)/P)*P;py<Math.round((TY+TH)/P)*P;py+=P)
+    blk(c,TX-TW/2-pillarW/2,py,pillarW,P,C.torii);
+  // Right pillar
+  for(let py=Math.round((TY+TH*0.15)/P)*P;py<Math.round((TY+TH)/P)*P;py+=P)
+    blk(c,TX+TW/2-pillarW/2,py,pillarW,P,C.torii);
+  // Top beam (kasagi - curved)
+  for(let px=Math.round((TX-TW/2-P*4)/P)*P;px<Math.round((TX+TW/2+P*4)/P)*P;px+=P){
+    const t=(px-(TX-TW/2-P*4))/(TW+P*8);
+    const curve=Math.sin(t*Math.PI)*P*2;
+    blk(c,px,Math.round((TY-curve)/P)*P,P,topH,C.torii);
+  }
+  // Second beam (nuki)
+  for(let px=Math.round((TX-TW/2-P*1)/P)*P;px<Math.round((TX+TW/2+P*1)/P)*P;px+=P)
+    blk(c,px,Math.round((TY+TH*0.3)/P)*P,P,crossH,C.toriiD);
+
+  // Stone lanterns (on path)
+  [[pathX-P*8,H*0.74],[pathX+pathW+P*2,H*0.74]].forEach(([lx,ly])=>{
+    // Base
+    for(let i=0;i<3;i++) blk(c,lx+P*i,Math.round(ly/P)*P,P,P*8,C.stone);
+    // Box
+    blk(c,lx-P,Math.round((ly-P*5)/P)*P,P*5,P*4,C.stoneL);
+    // Roof
+    blk(c,lx-P*2,Math.round((ly-P*7)/P)*P,P*7,P*2,C.stone);
+  });
+
+  // Cherry blossom tree: big function
+  function drawTree(rootX, rootY, lean, scale) {
+    const s=scale;
+    // Trunk
+    for(let ty=0;ty<H*0.28*s;ty+=P){
+      const tw=Math.max(P*2,P*5*(1-ty/(H*0.28*s)));
+      const tx=rootX+lean*(ty/(H*0.28*s))*H*0.12*s;
+      blk(c,tx-tw/2,rootY-ty,tw,P,ty<H*0.05*s?C.barkL:C.bark);
+    }
+    // Branches + blossoms
+    function branch(bx,by,angle,len,depth){
+      if(depth===0||len<P*2){
+        // Blossom cluster
+        const r=P*(6+Math.random()*8)*scale;
+        for(let dy=-r;dy<=r;dy+=P) for(let dx=-r;dx<=r;dx+=P){
+          if(dx*dx+dy*dy<=r*r+P*r*2){
+            const ci=Math.floor(Math.random()*C.bl.length);
+            const alpha=0.6+Math.random()*0.4;
+            c.globalAlpha=alpha;
+            blk(c,bx+dx,by+dy,P,P,C.bl[ci]);
+          }
+        }
+        c.globalAlpha=1;
+        return;
+      }
+      const ex=bx+Math.cos(angle)*len, ey=by+Math.sin(angle)*len;
+      const tw=Math.max(P,P*depth*0.8*scale);
+      const steps=Math.ceil(len/P);
+      for(let i=0;i<steps;i++){
+        const t=i/steps;
+        blk(c,bx+(ex-bx)*t-tw/2,by+(ey-by)*t,tw,P,depth>1?C.bark:C.barkL);
+      }
+      const spread=0.45+depth*0.05;
+      branch(ex,ey,angle-spread,len*0.65,depth-1);
+      branch(ex,ey,angle+spread,len*0.65,depth-1);
+      if(depth>1) branch(ex,ey,angle+(Math.random()-0.5)*0.4,len*0.6,depth-2);
+    }
+    const trunk_top_y = rootY - H*0.27*s;
+    const trunk_top_x = rootX + lean*H*0.12*s;
+    branch(trunk_top_x, trunk_top_y, -Math.PI/2+lean*0.4, H*0.18*s, 4);
+    branch(trunk_top_x, trunk_top_y, -Math.PI/2-lean*0.5, H*0.17*s, 4);
+    branch(trunk_top_x, trunk_top_y, -Math.PI/2+(lean*0.1), H*0.2*s, 3);
+  }
+
+  drawTree(W*0.09, H*0.84, 0.3, 1.05);   // left tree
+  drawTree(W*0.91, H*0.84, -0.3, 1.05);  // right tree
+  drawTree(W*0.22, H*0.87, 0.15, 0.75);  // mid-left
+  drawTree(W*0.78, H*0.87, -0.15, 0.75); // mid-right
+  drawTree(W*0.04, H*0.88, 0.5, 0.55);   // far left
+  drawTree(W*0.96, H*0.88, -0.5, 0.55);  // far right
+
+  bgCache = oc;
+}
+
+// ── Lantern glow animation ─────────────────────────────────
+let glowT = 0;
+function drawLanterns() {
+  glowT += 0.04;
+  const alpha = 0.3 + Math.sin(glowT)*0.12;
+  const pathW=W*0.18, pathX=(W-pathW)/2, GY=H*0.74;
+  [[pathX-P*8,GY],[pathX+W*0.18+P*2,GY]].forEach(([lx,ly])=>{
+    // Lantern glow
+    const grd=bx.createRadialGradient(lx+P,ly-P*3,0,lx+P,ly-P*3,P*10);
+    grd.addColorStop(0,`rgba(255,200,80,${alpha})`);
+    grd.addColorStop(1,'rgba(255,180,40,0)');
+    bx.fillStyle=grd; bx.beginPath(); bx.arc(lx+P,ly-P*3,P*10,0,Math.PI*2); bx.fill();
+    // Lantern light square
+    bx.fillStyle=`rgba(255,220,100,${0.6+Math.sin(glowT)*0.2})`;
+    bx.fillRect(lx,ly-P*5,P*3,P*3);
+  });
+}
+
+// ── Main render loop ───────────────────────────────────────
+let frameT = 0;
+function render(ts) {
+  frameT = ts * 0.001;
+  if(!bgCache) buildBgCache();
+
+  bx.drawImage(bgCache, 0, 0);
+
+  // Fireflies
+  flies.forEach(f => {
+    f.t += f.ts; f.glow += f.gs;
+    f.x += Math.cos(f.t)*0.4;
+    f.y += Math.sin(f.t*0.7)*0.3;
+    if(f.x<0)f.x=W; if(f.x>W)f.x=0;
+    const ga = 0.4 + Math.sin(f.glow)*0.4;
+    bx.globalAlpha = ga;
+    const gr = bx.createRadialGradient(f.x,f.y,0,f.x,f.y,P*3);
+    gr.addColorStop(0,'rgba(200,255,160,0.9)');
+    gr.addColorStop(1,'rgba(160,220,80,0)');
+    bx.fillStyle=gr; bx.beginPath(); bx.arc(f.x,f.y,P*3,0,Math.PI*2); bx.fill();
+    bx.globalAlpha=1;
+  });
+
+  // Lantern glow
+  drawLanterns();
+
+  // Petals
+  petals.forEach(p => {
+    p.wobble += p.ws;
+    p.x += p.vx + Math.sin(p.wobble)*1.1 + Math.sin(frameT*0.3)*0.2;
+    p.y += p.vy;
+    p.rot += p.rs;
+    if(p.y > H+P*3) { Object.assign(p, mkPetal()); }
+    const sx = Math.round(p.x/P)*P;
+    const sy = Math.round(p.y/P)*P;
+    bx.globalAlpha = p.alpha;
+    bx.fillStyle = p.col;
+    bx.fillRect(sx, sy, p.w, p.h);
+    // Petal highlight
+    bx.fillStyle='rgba(255,255,255,0.4)';
+    bx.fillRect(sx, sy, P/2, P/2);
+    bx.globalAlpha = 1;
+  });
+
+  drawMiniScene();
+  requestAnimationFrame(render);
+}
+
+// ═══ MINI SCENE (candle / ice on the panel) ═════════════════
+const MW = mc.width, MH = mc.height;
+const MP = 2; // mini pixel size
+let miniT = 0;
+
+function mblk(x,y,w,h,col){
+  mx.fillStyle=col;
+  mx.fillRect(Math.round(x/MP)*MP, Math.round(y/MP)*MP,
+              Math.round(w/MP)*MP||MP, Math.round(h/MP)*MP||MP);
+}
+
+function drawMiniScene(){
+  miniT += 0.06;
+  mx.clearRect(0,0,MW,MH);
+
+  // BG sky gradient
+  const grad=mx.createLinearGradient(0,0,0,MH);
+  grad.addColorStop(0,'#100820'); grad.addColorStop(0.6,'#3a1455'); grad.addColorStop(1,'#1a0a30');
+  mx.fillStyle=grad; mx.fillRect(0,0,MW,MH);
+  mx.strokeStyle='#000'; mx.lineWidth=2; mx.strokeRect(0,0,MW,MH);
+
+  // Mini stars
+  [[20,6],[50,10],[80,4],[100,8],[140,6],[180,10],[220,4],[250,8],[270,5]].forEach(([x,y])=>{
+    mx.fillStyle='rgba(255,255,255,0.7)'; mx.fillRect(x,y,MP,MP);
+  });
+
+  // Mini moon
+  for(let dy=-10;dy<=10;dy+=MP) for(let dx=-10;dx<=10;dx+=MP)
+    if(dx*dx+dy*dy<=100){ mblk(MW-30+dx,12+dy,MP,MP,'#f8f0e0'); }
+
+  // Ground
+  for(let x=0;x<MW;x+=MP) for(let y=Math.round(MH*0.72/MP)*MP;y<MH;y+=MP)
+    mblk(x,y,MP,MP,((x/MP+y/MP)%2)?'#2a5a18':'#3a7225');
+
+  // Stone path
+  for(let x=Math.round(MW*0.42/MP)*MP;x<MW*0.58;x+=MP)
+    for(let y=Math.round(MH*0.72/MP)*MP;y<MH;y+=MP)
+      mblk(x,y,MP,MP,['#686868','#787878','#888'][Math.floor((x/MP+y/MP)%3)]);
+
+  // Mini torii
+  const TY=MH*0.55, TH=MH*0.22, TW=MW*0.12;
+  // pillars
+  for(let y=Math.round((TY+TH*0.2)/MP)*MP;y<TY+TH;y+=MP){
+    mblk(MW/2-TW/2-MP,y,MP*2,MP,'#bb2020');
+    mblk(MW/2+TW/2-MP,y,MP*2,MP,'#bb2020');
+  }
+  // beam
+  for(let x=Math.round((MW/2-TW/2-MP*3)/MP)*MP;x<MW/2+TW/2+MP*3;x+=MP){
+    const t=(x-(MW/2-TW/2-MP*3))/(TW+MP*6);
+    const curve=Math.sin(t*Math.PI)*MP*2;
+    mblk(x,Math.round((TY-curve)/MP)*MP,MP,MP*3,'#bb2020');
+  }
+
+  if(theme==='candle') drawMiniCandle();
+  else drawMiniIce();
+}
+
+function drawMiniCandle(){
+  const p=prog, cx=MW/2;
+  const fl=0.7+Math.sin(miniT*2.3)*0.15+Math.sin(miniT*5.1)*0.08; // flicker
+
+  // Ice block
+  const iceH=Math.max(MP*1, Math.round((16-p*14)/MP)*MP);
+  const iceY=MH-20-iceH;
+  for(let x=cx-16;x<cx+16;x+=MP) for(let y=iceY;y<iceY+iceH;y+=MP)
+    mblk(x,y,MP,MP,((x/MP+y/MP)%2)?'#a8d4e8':'#c8ecf8');
+  // ice shine
+  mx.fillStyle='rgba(255,255,255,0.5)'; mx.fillRect(cx-14,iceY+MP,MP*4,MP);
+
+  // Water puddle
+  if(p>0.05){
+    mx.globalAlpha=0.5;
+    mx.fillStyle='#88b8d0';
+    mx.fillRect(Math.round((cx-p*22)/MP)*MP, MH-20, Math.round(p*44/MP)*MP, MP*3);
+    mx.globalAlpha=1;
+  }
+
+  // Candle body
+  const cH=Math.max(MP*6,Math.round((38-p*10)/MP)*MP);
+  const cY=iceY-cH;
+  for(let x=cx-7;x<cx+7;x+=MP) for(let y=cY;y<iceY;y+=MP)
+    mblk(x,y,MP,MP,((x/MP)%2)?'#f0e4d4':'#f8f0e0');
+  // candle top
+  mx.fillStyle='#e8dcc0'; mx.fillRect(cx-8,cY,16,MP*2);
+
+  // Wax drips
+  if(p>0.2){
+    mx.fillStyle='#ece0c8';
+    mx.fillRect(cx-7,cY+cH*0.2,MP*2,MP*(2+Math.floor(p*4)));
+    mx.fillRect(cx+4,cY+cH*0.35,MP*2,MP*(1+Math.floor(p*3)));
+  }
+
+  // Wick
+  mx.strokeStyle='#3a2010'; mx.lineWidth=1;
+  mx.beginPath(); mx.moveTo(cx,cY); mx.lineTo(cx,cY-MP*3); mx.stroke();
+
+  // Flame
+  const fX=cx, fY=cY-MP*3;
+  const fH=(14+Math.sin(miniT*3)*2)*fl;
+  const fW=(7+Math.sin(miniT*2.1)*1.5)*fl;
+
+  // Glow
+  const grd=mx.createRadialGradient(fX,fY-fH*0.4,0,fX,fY-fH*0.4,fH*1.2);
+  grd.addColorStop(0,'rgba(255,220,80,0.45)'); grd.addColorStop(1,'rgba(255,160,40,0)');
+  mx.fillStyle=grd; mx.beginPath(); mx.ellipse(fX,fY-fH*0.4,fH*1.1,fH*1.3,0,0,Math.PI*2); mx.fill();
+
+  // Outer flame
+  mx.fillStyle='#e85820'; mx.beginPath();
+  mx.moveTo(fX,fY); mx.bezierCurveTo(fX-fW,fY-fH*0.4,fX-fW*0.6,fY-fH,fX,fY-fH*1.2);
+  mx.bezierCurveTo(fX+fW*0.6,fY-fH,fX+fW,fY-fH*0.4,fX,fY); mx.fill();
+  // Mid flame
+  mx.fillStyle='#f4a020'; mx.beginPath();
+  mx.moveTo(fX,fY-MP); mx.bezierCurveTo(fX-fW*0.6,fY-fH*0.5,fX-fW*0.3,fY-fH*0.9,fX,fY-fH);
+  mx.bezierCurveTo(fX+fW*0.3,fY-fH*0.9,fX+fW*0.6,fY-fH*0.5,fX,fY-MP); mx.fill();
+  // Inner flame
+  mx.fillStyle='#fff8a0'; mx.beginPath();
+  mx.moveTo(fX,fY-MP*2); mx.bezierCurveTo(fX-fW*0.3,fY-fH*0.6,fX-fW*0.1,fY-fH*0.85,fX,fY-fH*0.9);
+  mx.bezierCurveTo(fX+fW*0.1,fY-fH*0.85,fX+fW*0.3,fY-fH*0.6,fX,fY-MP*2); mx.fill();
+}
+
+function drawMiniIce(){
+  const p=prog, cx=MW/2, cy=MH*0.52;
+  const sc=1-p*0.75;
+
+  // Glow
+  const grd=mx.createRadialGradient(cx,cy,0,cx,cy,40*sc);
+  grd.addColorStop(0,`rgba(100,200,240,${0.3*sc})`); grd.addColorStop(1,'rgba(100,200,240,0)');
+  mx.fillStyle=grd; mx.beginPath(); mx.arc(cx,cy,40*sc,0,Math.PI*2); mx.fill();
+
+  // Ice pool
+  if(p>0.05){
+    mx.globalAlpha=0.55; mx.fillStyle='#88b8d0';
+    mx.fillRect(Math.round((cx-p*35)/MP)*MP,MH-20,Math.round(p*70/MP)*MP,MP*4);
+    mx.globalAlpha=1;
+  }
+
+  // Hex ice crystal
+  mx.save(); mx.translate(cx,cy); mx.scale(sc,sc);
+  const hr=32;
+  mx.fillStyle='rgba(190,228,248,0.88)'; mx.beginPath();
+  for(let i=0;i<6;i++){ const a=i*Math.PI/3; i===0?mx.moveTo(Math.cos(a)*hr,Math.sin(a)*hr):mx.lineTo(Math.cos(a)*hr,Math.sin(a)*hr); }
+  mx.closePath(); mx.fill();
+  mx.strokeStyle='rgba(200,235,255,0.7)'; mx.lineWidth=1.5;
+  mx.beginPath(); for(let i=0;i<6;i++){ const a=i*Math.PI/3; i===0?mx.moveTo(Math.cos(a)*hr,Math.sin(a)*hr):mx.lineTo(Math.cos(a)*hr,Math.sin(a)*hr); } mx.closePath(); mx.stroke();
+  // inner
+  mx.fillStyle='rgba(255,255,255,0.15)'; mx.beginPath();
+  for(let i=0;i<6;i++){ const a=i*Math.PI/3; i===0?mx.moveTo(Math.cos(a)*hr*.55,Math.sin(a)*hr*.55):mx.lineTo(Math.cos(a)*hr*.55,Math.sin(a)*hr*.55); }
+  mx.closePath(); mx.fill();
+  // cracks at >30%
+  if(p>0.3){ mx.strokeStyle=`rgba(200,235,255,${(p-0.3)*0.7})`; mx.lineWidth=0.7;
+    for(let i=0;i<6;i++){ const a=i*Math.PI/3; mx.beginPath(); mx.moveTo(0,0); mx.lineTo(Math.cos(a)*hr,Math.sin(a)*hr); mx.stroke(); }
+  }
+  // sparkle
+  const sa=0.5+Math.sin(miniT*3)*0.4;
+  mx.fillStyle=`rgba(255,255,255,${sa})`; mx.beginPath(); mx.arc(0,0,4,0,Math.PI*2); mx.fill();
+  mx.save(); mx.rotate(miniT*0.8);
+  mx.fillStyle=`rgba(255,255,255,${sa*0.7})`;
+  mx.beginPath(); [[0,-9],[2,-2],[9,0],[2,2],[0,9],[-2,2],[-9,0],[-2,-2]].forEach(([x,y],i)=>i===0?mx.moveTo(x,y):mx.lineTo(x,y)); mx.closePath(); mx.fill();
+  mx.restore();
+  mx.restore();
+
+  // Drips
+  if(p>0.12){
+    const dA=Math.max(0,Math.sin(miniT*3))*p;
+    mx.globalAlpha=dA; mx.fillStyle='#a0d4f0';
+    mx.fillRect(cx-20*sc,cy+30*sc+(miniT*40%20),MP,MP*2);
+    const dB=Math.max(0,Math.sin(miniT*2.5+1.5))*p;
+    mx.globalAlpha=dB;
+    mx.fillRect(cx+18*sc,cy+28*sc+(miniT*50%20),MP,MP*2);
+    mx.globalAlpha=1;
+  }
+}
+
+// ═══ TIMER LOGIC ════════════════════════════════════════════
+const DURATIONS = {work:25*60, short:5*60, long:15*60};
+const MLABELS   = {work:'FOCUS MODE', short:'SHORT BREAK', long:'LONG BREAK'};
+const MCOLORS   = {work:'#6b4', short:'#5a9ed8', long:'#c06ab0'};
+let mode='work', theme='candle';
+let timeLeft=DURATIONS.work, total=DURATIONS.work;
+let running=false, ticker=null, prog=0;
+let laps=[], lapN=0, sessions=0;
+
+const ring=document.getElementById('progBar');
+const tDisp=document.getElementById('timeDisplay');
+const mLbl=document.getElementById('modeLabel');
+const btnPlay=document.getElementById('btnPlay');
+const btnReset=document.getElementById('btnReset');
+const btnLap=document.getElementById('btnLap');
+const lapList=document.getElementById('lapList');
+const dotsEl=document.getElementById('dots');
+
+function fmt(s){ return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+function updateUI(){
+  ring.style.width=(prog*100)+'%';
+  ring.style.background=MCOLORS[mode];
+  tDisp.textContent=fmt(timeLeft);
+  mLbl.textContent=MLABELS[mode];
+}
+
+function tick(){
+  if(timeLeft<=0){ clearInterval(ticker); running=false; btnPlay.textContent='▶ START'; btnPlay.className='btn go'; prog=1; updateUI(); chime(); return; }
+  timeLeft--; prog=1-timeLeft/total; updateUI();
+}
+function startStop(){
+  if(running){ clearInterval(ticker); running=false; btnPlay.innerHTML='▶ RESUME'; btnPlay.className='btn go'; }
+  else { running=true; btnPlay.innerHTML='⏸ PAUSE'; btnPlay.className='btn pause'; ticker=setInterval(tick,1000); }
+}
+function reset(){ clearInterval(ticker); running=false; prog=0; timeLeft=total; btnPlay.innerHTML='▶ START'; btnPlay.className='btn go'; updateUI(); }
+function addLap(){
+  lapN++; const el=total-timeLeft;
+  laps.unshift({n:lapN,mode:MLABELS[mode],time:fmt(el),stamp:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})});
+  if(mode==='work'){ sessions++; const d=document.createElement('div'); d.className='dot'; dotsEl.appendChild(d); }
+  renderLaps();
+}
+function renderLaps(){
+  if(!laps.length){ lapList.innerHTML='<div class="empty">— no laps yet —</div>'; return; }
+  lapList.innerHTML=laps.slice(0,12).map(l=>`<div class="lr"><span class="ln">#${l.n}</span><span>${l.mode}</span><span>${l.time}</span><span style="opacity:.5">${l.stamp}</span></div>`).join('');
+}
+function chime(){
+  try{const a=new AudioContext();[523,659,784].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.13,a.currentTime+i*.22);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+i*.22+.5);o.start(a.currentTime+i*.22);o.stop(a.currentTime+i*.22+.55);});}catch(e){}
+}
+
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+  if(running){clearInterval(ticker);running=false;} mode=b.dataset.m; total=DURATIONS[mode]; timeLeft=total; prog=0;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  btnPlay.innerHTML='▶ START'; btnPlay.className='btn go'; updateUI();
+}));
+document.querySelectorAll('.tbtn').forEach(b=>b.addEventListener('click',()=>{
+  theme=b.dataset.t; document.querySelectorAll('.tbtn').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+}));
+btnPlay.addEventListener('click',startStop);
+btnReset.addEventListener('click',reset);
+btnLap.addEventListener('click',addLap);
+
+// Move miniCanvas into panel (after panel is in DOM)
+document.querySelector('.panel').insertBefore(mc, document.querySelector('.timer-row'));
+
+// ── Init ──────────────────────────────────────────────────
+updateUI();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
